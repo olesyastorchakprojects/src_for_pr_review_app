@@ -50,6 +50,16 @@ pub struct UpdateTaskRequest {
 pub struct TaskFilter {
     pub status: Option<TaskStatus>,
     pub priority: Option<TaskPriority>,
+    pub page: Option<usize>,
+    pub page_size: Option<usize>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PaginatedTasks {
+    pub data: Vec<Task>,
+    pub total: usize,
+    pub page: usize,
+    pub page_size: usize,
 }
 
 impl Task {
@@ -65,5 +75,15 @@ impl Task {
             updated_at: now,
             completed_at: None,
         }
+    }
+}
+
+// helper used during import — validates and normalises a raw title string
+pub fn validate_title(title: &str) -> Option<String> {
+    let trimmed = title.trim().to_string();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed)
     }
 }

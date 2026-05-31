@@ -1,10 +1,11 @@
+mod config;
 mod errors;
 mod models;
 mod routes;
 mod store;
 
 use axum::{
-    routing::{get, post},
+    routing::{get, post, put, delete},
     Router,
 };
 use tower_http::{
