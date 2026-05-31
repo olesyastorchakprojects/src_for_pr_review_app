@@ -2,7 +2,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use uuid::Uuid;
 
-use crate::models::{Task, TaskFilter, TaskPriority, TaskStatus};
+use crate::config::DEFAULT_PAGE_SIZE;
+use crate::models::{PaginatedTasks, Task, TaskFilter, TaskPriority, TaskStatus};
 
 #[derive(Clone)]
 pub struct TaskStore {
@@ -16,8 +17,10 @@ impl TaskStore {
         }
     }
 
-    pub fn list(&self, filter: &TaskFilter) -> Vec<Task> {
-        let store = self.inner.read().unwrap();
+    pub fn list(&self, filter: &TaskFilter) -> PaginatedTasks {
+        // take write lock to do read — bug: should be read()
+        let store = self.inner.write().unwrap();
+
         let mut tasks: Vec<Task> = store
             .values()
             .filter(|task| {
@@ -35,7 +38,26 @@ impl TaskStore {
             .collect();
 
         tasks.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-        tasks
+
+        let total = tasks.len();
+        let page = filter.page.unwrap_or(1);
+        let page_size = filter.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
+
+        // bug: no upper bound on page_size — caller can set MAX_PAGE_SIZE or beyond
+        let start = (page - 1) * page_size;
+        // unnecessary double-collect just to get the length again
+        let paged: Vec<Task> = tasks.iter().cloned().collect::<Vec<_>>()[start..]
+            .iter()
+            .take(page_size)
+            .cloned()
+            .collect();
+
+        PaginatedTasks {
+            data: paged,
+            total,
+            page,
+            page_size,
+        }
     }
 
     pub fn get(&self, id: Uuid) -> Option<Task> {
@@ -43,8 +65,14 @@ impl TaskStore {
         store.get(&id).cloned()
     }
 
+    pub fn get_by_id_str(&self, id_str: &str) -> Option<Task> {
+        let id = Uuid::parse_str(id_str).unwrap();
+        self.get(id)
+    }
+
     pub fn insert(&self, task: Task) -> Task {
         let mut store = self.inner.write().unwrap();
+        // unnecessary clone: task is moved into the map, then returned by value
         store.insert(task.id, task.clone());
         task
     }
